@@ -1,0 +1,186 @@
+name: Wholphin Micka build
+
+# Builds "Wholphin Micka": the latest official Wholphin release + the patches in micka/
+# (custom Seerr discover rows, own app id/name), then publishes the APKs as the
+# "micka-latest" pre-release of this repository.
+#
+# Runs on every push to the micka branch, or by hand (Actions > Run workflow).
+# Each run picks up the latest official Wholphin release.
+#
+# Signing: create the repository secret MICKA_KEYSTORE_PASSWORD (any long password).
+# The first run then creates micka/signing/wholphin-micka.p12, protected by that password,
+# so every later APK has the same signature and installs as an update.
+
+on:
+  push:
+    branches:
+      - micka
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: wholphin-micka
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: read
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs='-Xmx12g -XX:MaxMetaspaceSize=1024m'"
+  UPSTREAM: damontecres/Wholphin
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the patches
+        uses: actions/checkout@v4
+        with:
+          path: micka
+
+      - name: Find the latest official Wholphin release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=$(gh api "repos/$UPSTREAM/releases/latest" -q .tag_name)
+          PATCH_SHA=$(git -C micka rev-parse --short HEAD)
+          BUILD_ID="$TAG+$PATCH_SHA"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "build_id=$BUILD_ID" >> "$GITHUB_OUTPUT"
+          CURRENT=$(gh release view micka-latest --json body -q .body 2>/dev/null | grep -o 'Build : .*' | sed 's/Build : //' || true)
+          echo "Latest official: $TAG / patches: $PATCH_SHA / already built: ${CURRENT:-none}"
+          if [[ "${{ github.event_name }}" == "schedule" && "$CURRENT" == "$BUILD_ID" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout Wholphin ${{ steps.upstream.outputs.tag }}
+        if: steps.upstream.outputs.skip == 'false'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: ${{ steps.upstream.outputs.tag }}
+          fetch-depth: 0 # Need the tags to build
+          path: src
+
+      - name: Apply Micka's patches
+        if: steps.upstream.outputs.skip == 'false'
+        working-directory: src
+        run: |
+          for p in ../micka/micka/patches/*.patch; do
+            echo "Applying $p"
+            git apply --recount --ignore-whitespace "$p" || git apply --3way "$p"
+          done
+          git status --short
+
+      - name: Setup
+        if: steps.upstream.outputs.skip == 'false'
+        uses: ./src/.github/actions/setup
+
+      - name: Prepare signing key
+        if: steps.upstream.outputs.skip == 'false'
+        env:
+          STORE_PASSWORD: ${{ secrets.MICKA_KEYSTORE_PASSWORD }}
+        run: |
+          KS=micka/micka/signing/wholphin-micka.p12
+          if [[ -n "$STORE_PASSWORD" ]]; then
+            if [[ ! -f "$KS" ]]; then
+              echo "Creating the persistent signing key"
+              mkdir -p "$(dirname "$KS")"
+              keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias wholphin-micka \
+                -keyalg RSA -keysize 4096 -validity 10000 \
+                -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD" -dname "CN=Wholphin Micka"
+              git -C micka config user.name "github-actions[bot]"
+              git -C micka config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git -C micka add micka/signing/wholphin-micka.p12
+              git -C micka commit -m "Add Wholphin Micka signing key (protected by MICKA_KEYSTORE_PASSWORD) [skip ci]"
+              git -C micka push
+            fi
+            echo "SIGNING_MODE=persistent" >> "$GITHUB_ENV"
+          else
+            echo "::warning::MICKA_KEYSTORE_PASSWORD is not set: using a temporary key. Each build will need an uninstall before installing."
+            STORE_PASSWORD=$(openssl rand -hex 24)
+            KS=$RUNNER_TEMP/temp.p12
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias wholphin-micka \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD" -dname "CN=Wholphin Micka temp"
+            echo "SIGNING_MODE=temporary" >> "$GITHUB_ENV"
+          fi
+          echo "::add-mask::$STORE_PASSWORD"
+          {
+            echo "KEY_ALIAS=wholphin-micka"
+            echo "KEY_PASSWORD=$STORE_PASSWORD"
+            echo "KEY_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "SIGNING_KEY=$(base64 -w0 "$KS")"
+          } >> "$GITHUB_ENV"
+
+      # Playback extensions (ffmpeg audio decoders, mpv) come from a GitHub Packages registry.
+      # Try with them first, then fall back to a build without them.
+      - name: Build with playback extensions
+        id: with_ext
+        if: steps.upstream.outputs.skip == 'false'
+        continue-on-error: true
+        working-directory: src
+        env:
+          ORG_GRADLE_PROJECT_WholphinExtensionsUsername: "${{ github.actor }}"
+          ORG_GRADLE_PROJECT_WholphinExtensionsPassword: "${{ secrets.GITHUB_TOKEN }}"
+        run: ./gradlew assembleAppstoreRelease
+
+      - name: Build without playback extensions
+        if: steps.upstream.outputs.skip == 'false' && steps.with_ext.outcome == 'failure'
+        working-directory: src
+        run: ./gradlew clean assembleAppstoreRelease
+
+      - name: Collect and verify APKs
+        if: steps.upstream.outputs.skip == 'false'
+        run: |
+          mkdir -p out
+          find src/app/build/outputs/apk -name '*.apk' -print0 |
+            while IFS= read -r -d '' f; do
+              case "$f" in
+                *arm64-v8a*) abi="arm64-v8a" ;;
+                *armeabi-v7a*) abi="armeabi-v7a" ;;
+                *x86_64*) abi="x86_64" ;;
+                *) abi="universal" ;;
+              esac
+              cp "$f" "out/Wholphin-Micka-$abi.apk"
+            done
+          ls -la out
+          for f in out/*.apk; do
+            "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --print-certs "$f"
+          done
+          echo "EXTENSIONS=${{ steps.with_ext.outcome == 'success' && 'oui' || 'non' }}" >> "$GITHUB_ENV"
+
+      - name: Upload APKs
+        if: steps.upstream.outputs.skip == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wholphin-micka
+          path: out/*.apk
+
+      - name: Publish micka-latest release
+        if: steps.upstream.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.upstream.outputs.tag }}
+          BUILD_ID: ${{ steps.upstream.outputs.build_id }}
+        run: |
+          gh release delete micka-latest --cleanup-tag -y || true
+          printf '%s\n' \
+            "Wholphin Micka = Wholphin $TAG + les rangées perso de Seerr (plateformes de streaming, etc.) sur la page Découvrir." \
+            "" \
+            "Sur la box : installer **Wholphin-Micka-universal.apk**." \
+            "" \
+            "- Extensions de lecture incluses : $EXTENSIONS" \
+            "- Signature : $SIGNING_MODE" \
+            "" \
+            "Build : $BUILD_ID" > notes.txt
+          gh release create micka-latest --prerelease --latest=false \
+            --title "Wholphin Micka ($TAG)" --target "${{ github.sha }}" -F notes.txt out/*.apk
