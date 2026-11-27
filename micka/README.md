@@ -9,7 +9,10 @@ Version perso de Wholphin : la dernière version officielle + les modifications 
 
 Le workflow `.github/workflows/micka.yml` compile à chaque modification de la branche `micka` (ou à la main : Actions > Wholphin Micka build > Run workflow). L'APK est publié dans la release « micka-latest » : installer `Wholphin-Micka-universal.apk` sur la box.
 
-Signature : créer le secret `MICKA_KEYSTORE_PASSWORD` (Settings > Secrets and variables > Actions). Sans lui, chaque APK a une signature différente et il faut désinstaller avant de réinstaller.
+Signature : le secret `MICKA_KEYSTORE_PASSWORD` (Settings > Secrets and variables > Actions) protège la clé `micka/signing/wholphin-micka.p12`, créée automatiquement à la première compilation. Ne pas changer ce secret ni supprimer la clé : sinon il faudra désinstaller l'appli avant d'installer la version suivante.
+
+Téléchargement direct (appli Downloader sur la box) :
+https://github.com/micka24/Wholphin/releases/download/micka-latest/Wholphin-Micka-universal.apk
 
 ## Nouvelle version officielle de Wholphin
 
