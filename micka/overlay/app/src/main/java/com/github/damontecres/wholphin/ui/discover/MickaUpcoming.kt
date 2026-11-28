@@ -71,7 +71,7 @@ private fun Episode.code(): String = "S${seasonNumber ?: 0}E${episodeNumber ?: 0
  * eg "45 % · 12 min", from Sonarr/Radarr's queue as reported by Seerr
  */
 private fun downloadCaption(downloads: List<DownloadingItem>): String {
-    val size = downloads.sumOf { it.size ?: 0L }
+    val size = downloads.sumOf { it.propertySize ?: 0L }
     val left = downloads.sumOf { it.sizeLeft ?: 0L }
     val percent = if (size > 0) ((size - left) * 100 / size).toInt().coerceIn(0, 100) else 0
     val timeLeft =
