@@ -82,6 +82,11 @@ jobs:
           if [[ -d ../micka/micka/overlay ]]; then
             cp -rv ../micka/micka/overlay/. .
           fi
+          # App icon and TV banner, built from the logo in micka/branding
+          if [[ -f ../micka/micka/branding/logo.webp.b64 ]]; then
+            python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
+            python3 ../micka/micka/branding/make_icons.py ../micka/micka/branding/logo.webp.b64 app/src/main/res
+          fi
           git status --short
           # Version for the in-app updater: <official version>-<run number>-g<sha>
           VERSION_NAME=$(git describe --tags --long --match 'v*' | sed -E "s/-[0-9]+-g/-${GITHUB_RUN_NUMBER}-g/")

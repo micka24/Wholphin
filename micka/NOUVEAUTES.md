@@ -1,3 +1,3 @@
+- **Nouvelle icône** : le logo de Micka sur l'écran d'accueil de la box (icône et bannière « Wholphin Micka »).
 - **Dates avec icônes sur toutes les fiches** (films et séries, dans Découvrir et dans ta bibliothèque) : ticket = sortie au cinéma, nuage = sortie en VOD (date française, sinon estimation « vers … »), télé = première diffusion d'une série, calendrier = prochaine saison ou prochain épisode.
 - **Mes demandes en cours** : les séries pas encore sorties affichent leur date de sortie, les films leur date de VOD.
-- **Écran de mise à jour** remis au propre, avec la liste des nouveautés.
