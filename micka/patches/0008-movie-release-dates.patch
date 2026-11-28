@@ -1,0 +1,24 @@
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/movie/MovieDetailsHeader.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/movie/MovieDetailsHeader.kt
+index ee8f74f0..d09c0a64 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/movie/MovieDetailsHeader.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/movie/MovieDetailsHeader.kt
+@@ -27,6 +27,7 @@ import com.github.damontecres.wholphin.ui.components.OverviewText
+ import com.github.damontecres.wholphin.ui.components.QuickDetails
+ import com.github.damontecres.wholphin.ui.components.TitleOrLogo
+ import com.github.damontecres.wholphin.ui.components.VideoStreamDetails
++import com.github.damontecres.wholphin.ui.discover.MickaMovieRelease
+ import com.github.damontecres.wholphin.ui.isNotNullOrBlank
+ import com.github.damontecres.wholphin.ui.letNotEmpty
+ import com.github.damontecres.wholphin.util.ExceptionHandler
+@@ -68,6 +69,11 @@ fun MovieDetailsHeader(
+                 movie.timeRemainingOrRuntime,
+                 Modifier.padding(start = HeaderUtils.startPadding),
+             )
++            // Wholphin Micka: cinema / VOD dates (from Seerr / TMDB)
++            MickaMovieRelease(
++                movie = movie,
++                modifier = Modifier.padding(start = HeaderUtils.startPadding),
++            )
+ 
+             dto.genres?.letNotEmpty {
+                 GenreText(it, Modifier.padding(start = HeaderUtils.startPadding))

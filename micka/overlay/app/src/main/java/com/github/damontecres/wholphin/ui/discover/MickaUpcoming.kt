@@ -1,15 +1,23 @@
 package com.github.damontecres.wholphin.ui.discover
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.DownloadingItem
 import com.github.damontecres.wholphin.api.seerr.model.Episode
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
@@ -198,74 +206,141 @@ private fun tvReleaseCaption(tv: TvDetails): String? {
         ?.let { (season, date) -> "Saison ${season.seasonNumber} le ${formatRelease(date)}" }
 }
 
-private fun longRelease(date: LocalDate): String =
-    date.format(
-        DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "d MMMM" else "d MMMM yyyy", Locale.FRENCH),
-    )
-
 /**
  * ISO date from TMDB to eg "27 nov. 2026"
  */
 fun mickaDate(value: String): String = parseDate(value)?.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH)) ?: value
 
 /**
- * Release line on a movie page, French dates first, eg
- * "Au cinéma depuis le 27 novembre · VOD vers mars 2027"
+ * One date with its icon on a details page, eg ticket + "27 nov. 2026"
  */
-fun movieReleaseInfo(movie: MovieDetails): String? {
-    val today = LocalDate.now()
-    val recent = today.minusMonths(6)
+data class ReleaseChip(
+    val icon: Int,
+    val text: String,
+)
+
+private fun chipDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH))
+
+/**
+ * Movie dates, French first, shown even when past:
+ * ticket = cinema, cloud = VOD (real French date, else estimated from the French cinema release, else US)
+ */
+fun movieReleaseInfo(movie: MovieDetails): List<ReleaseChip> {
     val frCinema = movie.tmdbReleaseDates("FR", 3, 2).firstOrNull()
     val frDigital = movie.tmdbReleaseDates("FR", 4).firstOrNull()
     val usDigital = movie.tmdbReleaseDates("US", 4).firstOrNull()
-    val parts = mutableListOf<String>()
-    if (frCinema != null && frCinema.isAfter(recent)) {
-        parts += if (frCinema.isAfter(today)) "Au cinéma le ${longRelease(frCinema)}" else "Au cinéma depuis le ${longRelease(frCinema)}"
-    }
-    when {
-        frDigital != null -> {
-            if (frDigital.isAfter(today)) {
-                parts += "En VOD le ${longRelease(frDigital)}"
-            } else if (frDigital.isAfter(recent)) {
-                parts += "En VOD depuis le ${longRelease(frDigital)}"
+    val cinema = frCinema ?: parseDate(movie.releaseDate)
+    return buildList {
+        cinema?.let { add(ReleaseChip(R.drawable.micka_ticket, chipDate(it))) }
+        when {
+            frDigital != null -> {
+                add(ReleaseChip(R.drawable.micka_cloud, chipDate(frDigital)))
+            }
+
+            frCinema != null -> {
+                val estimate = frCinema.plusMonths(FR_VOD_DELAY_MONTHS)
+                add(ReleaseChip(R.drawable.micka_cloud, "vers " + estimate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH))))
+            }
+
+            usDigital != null -> {
+                add(ReleaseChip(R.drawable.micka_cloud, "${chipDate(usDigital)} (USA)"))
             }
         }
-
-        frCinema != null -> {
-            val estimate = frCinema.plusMonths(FR_VOD_DELAY_MONTHS)
-            if (estimate.isAfter(today)) {
-                parts += "VOD vers ${estimate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH))} (estimation)"
-            }
-        }
-
-        usDigital != null && usDigital.isAfter(today) -> {
-            parts += "VOD aux USA le ${longRelease(usDigital)}"
-        }
     }
-    if (parts.isEmpty() && frCinema == null) {
-        parseDate(movie.releaseDate)?.takeIf { it.isAfter(today) }?.let { parts += "Au cinéma le ${longRelease(it)}" }
-    }
-    return parts.joinToString(" · ").ifEmpty { null }
 }
 
 /**
- * Release line on a series page, eg "Sortie le 25 déc."
+ * Series dates: tv = first aired, calendar = next season / episode
  */
-fun tvReleaseInfo(tv: TvDetails): String? = tvReleaseCaption(tv)
+fun tvReleaseInfo(tv: TvDetails): List<ReleaseChip> {
+    val today = LocalDate.now()
+    val firstAir = parseDate(tv.firstAirDate)
+    return buildList {
+        firstAir?.let { add(ReleaseChip(R.drawable.micka_tv, chipDate(it))) }
+        if (firstAir == null || !firstAir.isAfter(today)) {
+            tvReleaseCaption(tv)?.let { add(ReleaseChip(R.drawable.micka_event, it)) }
+        }
+    }
+}
 
 @Composable
 fun MickaReleaseInfo(
-    text: String?,
+    chips: List<ReleaseChip>,
     modifier: Modifier = Modifier,
 ) {
-    text?.let {
-        Text(
-            text = it,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = modifier,
-        )
+    if (chips.isEmpty()) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        chips.forEach { chip ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(chip.icon),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = chip.text,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
     }
+}
+
+/**
+ * Cinema / VOD dates on a Jellyfin movie page (from Seerr / TMDB)
+ */
+@HiltViewModel
+class MickaMovieReleaseViewModel
+    @Inject
+    constructor(
+        private val seerrService: SeerrService,
+    ) : ViewModel() {
+        val chips = MutableStateFlow<List<ReleaseChip>>(emptyList())
+        private var loadedFor: Int? = null
+
+        fun load(tmdbId: Int) {
+            if (loadedFor == tmdbId) return
+            loadedFor = tmdbId
+            viewModelScope.launchIO {
+                try {
+                    chips.value = movieReleaseInfo(seerrService.api.moviesApi.movieMovieIdGet(movieId = tmdbId))
+                } catch (ex: CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    Timber.w(ex, "No release dates for %s", tmdbId)
+                }
+            }
+        }
+    }
+
+private fun BaseItem.tmdbId(): Int? =
+    data.providerIds
+        ?.entries
+        ?.firstOrNull { it.key.equals("Tmdb", ignoreCase = true) }
+        ?.value
+        ?.toIntOrNull()
+
+@Composable
+fun MickaMovieRelease(
+    movie: BaseItem,
+    modifier: Modifier = Modifier,
+) {
+    val tmdbId = movie.tmdbId() ?: return
+    val viewModel: MickaMovieReleaseViewModel = hiltViewModel(key = "micka_movie_release_$tmdbId")
+    LaunchedEffect(tmdbId) {
+        viewModel.load(tmdbId)
+    }
+    val chips by viewModel.chips.collectAsState()
+    MickaReleaseInfo(chips, modifier)
 }
 
 private fun requestCaption(
@@ -445,7 +520,7 @@ class MickaNextEpisodeViewModel
                     text.value =
                         if (next != null && date != null && !date.isBefore(LocalDate.now())) {
                             val name = next.name?.takeIf { it.isNotBlank() }?.let { " « $it »" } ?: ""
-                            "Prochain épisode : ${next.code()}$name, ${formatDay(date, long = true)}"
+                            "Prochain épisode ${next.code()}$name, ${formatDay(date, long = true)}"
                         } else {
                             null
                         }
@@ -477,11 +552,6 @@ fun MickaNextEpisode(
     }
     val text by viewModel.text.collectAsState()
     text?.let {
-        Text(
-            text = it,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = modifier,
-        )
+        MickaReleaseInfo(listOf(ReleaseChip(R.drawable.micka_event, it)), modifier)
     }
 }

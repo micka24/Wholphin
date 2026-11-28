@@ -1,3 +1,3 @@
-- **Pages film et série** (Découvrir) : date en français, et une ligne en couleur avec la sortie au cinéma et en VOD (ex. « Au cinéma depuis le 27 novembre · VOD vers mars 2027 »).
-- **Mes demandes en cours** : les séries pas encore sorties affichent leur date de sortie (ou celle de la prochaine saison).
-- Les films affichent leur date de sortie en VOD : la date française quand elle est connue, sinon une estimation (sortie au cinéma + 4 mois).
+- **Dates avec icônes sur toutes les fiches** (films et séries, dans Découvrir et dans ta bibliothèque) : ticket = sortie au cinéma, nuage = sortie en VOD (date française, sinon estimation « vers … »), télé = première diffusion d'une série, calendrier = prochaine saison ou prochain épisode.
+- **Mes demandes en cours** : les séries pas encore sorties affichent leur date de sortie, les films leur date de VOD.
+- **Écran de mise à jour** remis au propre, avec la liste des nouveautés.
