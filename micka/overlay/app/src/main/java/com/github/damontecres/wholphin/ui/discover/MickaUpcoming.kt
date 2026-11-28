@@ -13,6 +13,7 @@ import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.api.seerr.model.DownloadingItem
 import com.github.damontecres.wholphin.api.seerr.model.Episode
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
+import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.RequestStatus
@@ -94,9 +95,89 @@ private fun formatTimeLeft(value: String): String? {
     return if (hours > 0) "$hours h" else "${minutes.coerceAtLeast(1)} min"
 }
 
+private val monthFormatter = DateTimeFormatter.ofPattern("MMM yyyy", Locale.FRENCH)
+
+/**
+ * Day, with the year when it isn't this year
+ */
+private fun formatRelease(date: LocalDate): String =
+    if (date.year == LocalDate.now().year) {
+        formatDay(date)
+    } else {
+        date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH))
+    }
+
+/** French "chronologie des médias": rental VOD about 4 months after the cinema release */
+private const val FR_VOD_DELAY_MONTHS = 4L
+
+/**
+ * Release dates of a country from TMDB (via Seerr), by TMDB type:
+ * 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV
+ */
+private fun MovieDetails.tmdbReleaseDates(
+    country: String,
+    vararg types: Int,
+): List<LocalDate> =
+    releases
+        ?.results
+        ?.filter { it.iso31661 == country }
+        ?.flatMap { it.releaseDates.orEmpty() }
+        ?.filter { types.contains(it.type ?: -1) }
+        ?.mapNotNull { parseDate(it.releaseDate) }
+        ?.sorted()
+        .orEmpty()
+
+/**
+ * When a requested movie should be available, French dates first:
+ * cinema, VOD (known, or estimated from the French cinema release), else US VOD
+ */
+private fun movieReleaseCaption(movie: MovieDetails): String? {
+    val today = LocalDate.now()
+    val frCinema = movie.tmdbReleaseDates("FR", 3, 2).firstOrNull()
+    val frDigital = movie.tmdbReleaseDates("FR", 4).firstOrNull()
+    val usDigital = movie.tmdbReleaseDates("US", 4).firstOrNull()
+    val anyCinema = frCinema ?: parseDate(movie.releaseDate)
+
+    return when {
+        frDigital != null && frDigital.isAfter(today) -> {
+            if (frCinema != null && frCinema.isAfter(today)) {
+                "Ciné ${formatRelease(frCinema)} · VOD ${formatRelease(frDigital)}"
+            } else {
+                "VOD FR le ${formatRelease(frDigital)}"
+            }
+        }
+
+        frDigital != null -> {
+            null
+        }
+
+        frCinema != null -> {
+            val estimate = frCinema.plusMonths(FR_VOD_DELAY_MONTHS)
+            when {
+                frCinema.isAfter(today) -> "Ciné ${formatRelease(frCinema)} · VOD ~${estimate.format(monthFormatter)}"
+                estimate.isAfter(today) -> "VOD FR ~${estimate.format(monthFormatter)}"
+                else -> null
+            }
+        }
+
+        usDigital != null && usDigital.isAfter(today) -> {
+            "VOD US le ${formatRelease(usDigital)}"
+        }
+
+        anyCinema != null && anyCinema.isAfter(today) && usDigital == null -> {
+            "Au ciné le ${formatRelease(anyCinema)}"
+        }
+
+        else -> {
+            null
+        }
+    }
+}
+
 private fun requestCaption(
     request: MediaRequest,
     item: DiscoverItem,
+    movie: MovieDetails? = null,
 ): String {
     val downloads = request.media?.downloadStatus.orEmpty()
     if (downloads.isNotEmpty()) return downloadCaption(downloads)
@@ -111,11 +192,12 @@ private fun requestCaption(
 
         else -> {
             val release = item.releaseDate
-            if (item.type == SeerrItemType.MOVIE && release != null && release.isAfter(LocalDate.now())) {
-                "Sortie le ${formatDay(release)}"
-            } else {
-                "En recherche…"
-            }
+            movie?.let { movieReleaseCaption(it) }
+                ?: if (item.type == SeerrItemType.MOVIE && movie == null && release != null && release.isAfter(LocalDate.now())) {
+                    "Sortie le ${formatRelease(release)}"
+                } else {
+                    "En recherche…"
+                }
         }
     }
 }
@@ -152,13 +234,22 @@ suspend fun fetchInProgressRequests(seerrService: SeerrService): List<DiscoverIt
                         semaphore.withPermit {
                             val tmdbId = request.media?.tmdbId ?: return@withPermit null
                             try {
-                                val item =
-                                    when (SeerrItemType.fromString(request.type)) {
-                                        SeerrItemType.MOVIE -> seerrService.createDiscoverItem(seerrService.api.moviesApi.movieMovieIdGet(movieId = tmdbId))
-                                        SeerrItemType.TV -> seerrService.createDiscoverItem(seerrService.api.tvApi.tvTvIdGet(tvId = tmdbId))
-                                        else -> null
+                                when (SeerrItemType.fromString(request.type)) {
+                                    SeerrItemType.MOVIE -> {
+                                        val movie = seerrService.api.moviesApi.movieMovieIdGet(movieId = tmdbId)
+                                        val item = seerrService.createDiscoverItem(movie)
+                                        item.copy(cardCaption = requestCaption(request, item, movie)) to request
                                     }
-                                item?.let { it.copy(cardCaption = requestCaption(request, it)) to request }
+
+                                    SeerrItemType.TV -> {
+                                        val item = seerrService.createDiscoverItem(seerrService.api.tvApi.tvTvIdGet(tvId = tmdbId))
+                                        item.copy(cardCaption = requestCaption(request, item)) to request
+                                    }
+
+                                    else -> {
+                                        null
+                                    }
+                                }
                             } catch (ex: CancellationException) {
                                 throw ex
                             } catch (ex: Exception) {
