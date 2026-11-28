@@ -1,0 +1,90 @@
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/data/model/DiscoverItem.kt b/app/src/main/java/com/github/damontecres/wholphin/data/model/DiscoverItem.kt
+index 24d7d340..116aebda 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/data/model/DiscoverItem.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/data/model/DiscoverItem.kt
+@@ -105,6 +105,8 @@ data class DiscoverItem(
+     val backDropUrl: String?,
+     val logoUrl: String?,
+     val jellyfinItemId: UUID?,
++    // Wholphin Micka: text shown under the card instead of the year (download progress, next episode date...)
++    val cardCaption: String? = null,
+ ) : CardGridItem {
+     override val gridId: String get() = id.toString()
+     override val playable: Boolean = false
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/cards/DiscoverItemCard.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/cards/DiscoverItemCard.kt
+index 20cab060..eeec7d10 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/cards/DiscoverItemCard.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/cards/DiscoverItemCard.kt
+@@ -192,7 +192,7 @@ fun DiscoverItemCard(
+                         .enableMarquee(focusedAfterDelay),
+             )
+             Text(
+-                text = item?.releaseDate?.year?.toString() ?: "",
++                text = item?.cardCaption ?: item?.releaseDate?.year?.toString() ?: "",
+                 maxLines = 1,
+                 textAlign = TextAlign.Center,
+                 style = MaterialTheme.typography.bodySmall,
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/series/SeriesDetails.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/series/SeriesDetails.kt
+index f42961ad..b14250f9 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/series/SeriesDetails.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/series/SeriesDetails.kt
+@@ -71,6 +71,7 @@ import com.github.damontecres.wholphin.ui.components.Optional
+ import com.github.damontecres.wholphin.ui.components.OverviewText
+ import com.github.damontecres.wholphin.ui.components.PersonContextActions
+ import com.github.damontecres.wholphin.ui.components.QuickDetails
++import com.github.damontecres.wholphin.ui.discover.MickaNextEpisode
+ import com.github.damontecres.wholphin.ui.components.TitleOrLogo
+ import com.github.damontecres.wholphin.ui.components.TrailerButton
+ import com.github.damontecres.wholphin.ui.data.AddPlaylistViewModel
+@@ -678,6 +679,11 @@ fun SeriesDetailsHeader(
+                 null,
+                 Modifier.padding(start = HeaderUtils.startPadding),
+             )
++            // Wholphin Micka: date of the next episode (from Seerr / TMDB)
++            MickaNextEpisode(
++                series = series,
++                modifier = Modifier.padding(start = HeaderUtils.startPadding),
++            )
+             dto.studios?.let {
+                 val studios = remember { series.studioNames }
+                 GenreText(
+diff --git a/app/src/main/seerr/seerr-api.yml b/app/src/main/seerr/seerr-api.yml
+index 354f3298..4daa5d2b 100644
+--- a/app/src/main/seerr/seerr-api.yml
++++ b/app/src/main/seerr/seerr-api.yml
+@@ -1327,6 +1327,35 @@ components:
+           type: string
+         jellyfinMediaId4k:
+           type: string
++        downloadStatus:
++          type: array
++          readOnly: true
++          nullable: true
++          items:
++            $ref: '#/components/schemas/DownloadingItem'
++    DownloadingItem:
++      type: object
++      properties:
++        size:
++          type: integer
++          format: int64
++          nullable: true
++        sizeLeft:
++          type: integer
++          format: int64
++          nullable: true
++        status:
++          type: string
++          nullable: true
++        timeLeft:
++          type: string
++          nullable: true
++        estimatedCompletionTime:
++          type: string
++          nullable: true
++        title:
++          type: string
++          nullable: true
+     Cast:
+       type: object
+       properties:

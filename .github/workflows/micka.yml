@@ -140,12 +140,16 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_WholphinExtensionsUsername: "${{ github.actor }}"
           ORG_GRADLE_PROJECT_WholphinExtensionsPassword: "${{ secrets.GITHUB_TOKEN }}"
-        run: ./gradlew assembleDefaultRelease
+        run: |
+          set -o pipefail
+          ./gradlew assembleDefaultRelease 2>&1 | tee ../build-with-ext.log
 
       - name: Build without playback extensions
         if: steps.upstream.outputs.skip == 'false' && steps.with_ext.outcome == 'failure'
         working-directory: src
-        run: ./gradlew clean assembleDefaultRelease
+        run: |
+          set -o pipefail
+          ./gradlew clean assembleDefaultRelease 2>&1 | tee ../build.log
 
       - name: Collect and verify APKs
         if: steps.upstream.outputs.skip == 'false'
@@ -194,3 +198,17 @@ jobs:
           # The release name must be exactly the version: the in-app updater parses it
           gh release create micka-latest --prerelease --latest=false \
             --title "$VERSION_NAME" --target "${{ github.sha }}" -F notes.txt out/*.apk
+
+      # On failure, publish the build log as the "micka-build-log" release so it can be read without signing in
+      - name: Publish the build log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LOG=build.log
+          [[ -f "$LOG" ]] || LOG=build-with-ext.log
+          [[ -f "$LOG" ]] || { echo "No build log"; exit 0; }
+          { echo "== Errors =="; grep -E "^e: |error:|FAILURE|What went wrong" -A3 "$LOG" | head -200; echo; echo "== Tail =="; tail -150 "$LOG"; } > build-errors.txt
+          gh release delete micka-build-log --cleanup-tag -y || true
+          gh release create micka-build-log --prerelease --latest=false --title "Build log ${GITHUB_RUN_NUMBER}" \
+            --notes "Échec de la compilation ${GITHUB_RUN_NUMBER}" --target "${{ github.sha }}" build-errors.txt "$LOG"
