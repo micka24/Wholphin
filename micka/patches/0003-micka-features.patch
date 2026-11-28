@@ -1,0 +1,514 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index e225355e..24036d11 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -75,8 +75,13 @@ configure<ApplicationExtension> {
+         applicationId = "com.github.damontecres.wholphin.micka"
+         minSdk = libs.versions.minSdk.getInt()
+         targetSdk = libs.versions.targetSdk.getInt()
+-        versionCode = gitTags.trim().lines().size
+-        versionName = gitDescribe.trim().removePrefix("v").ifBlank { "0.0.0" }
++        // Wholphin Micka: MICKA_BUILD (GitHub run number) makes every build a newer version for the in-app updater
++        val mickaBuild = providers.environmentVariable("MICKA_BUILD").orNull?.toIntOrNull()
++        versionCode = gitTags.trim().lines().size * 10000 + (mickaBuild ?: 0)
++        versionName =
++            gitDescribe.trim().removePrefix("v").ifBlank { "0.0.0" }.let { name ->
++                if (mickaBuild != null) name.replace(Regex("-\\d+-g"), "-$mickaBuild-g") else name
++            }
+         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
+ 
+         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/data/filter/DiscoverFilter.kt b/app/src/main/java/com/github/damontecres/wholphin/data/filter/DiscoverFilter.kt
+index c92ae9c4..6ab598c6 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/data/filter/DiscoverFilter.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/data/filter/DiscoverFilter.kt
+@@ -78,7 +78,8 @@ data class DiscoverFilter(
+     val status: List<TvShowStatus>? = null,
+     val certification: List<String>? = null,
+ //    val certificationGte: String? = null,
+-//    val certificationLte: String? = null,
++    // Highest French certification allowed, eg "U" or "10" (kids mode)
++    val certificationLte: String? = null,
+ //    val certificationCountry: String? = null, // US
+ //    val certificationMatchExact: Boolean? = null,
+ ) {
+@@ -131,8 +132,8 @@ data class DiscoverFilter(
+             status = status?.joinToString("|") { it.ordinal.toString() },
+             certification = certification?.joinToString("|"),
+ //            certificationGte = certificationGte,
+-//            certificationLte = certificationLte,
+-            certificationCountry = certification?.let { "US" },
++            certificationLte = certificationLte,
++            certificationCountry = if (certificationLte != null) "FR" else certification?.let { "US" },
+             certificationMode = certification?.let { CertificationModeDiscoverTvGet.EXACT },
+         )
+ 
+@@ -162,8 +163,8 @@ data class DiscoverFilter(
+ //            status = status,
+             certification = certification?.joinToString("|"),
+ //            certificationGte = certificationGte,
+-//            certificationLte = certificationLte,
+-            certificationCountry = certification?.let { "US" },
++            certificationLte = certificationLte,
++            certificationCountry = if (certificationLte != null) "FR" else certification?.let { "US" },
+             certificationMode = certification?.let { SearchApi.CertificationModeDiscoverMoviesGet.EXACT },
+         )
+ }
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/preferences/AppPreference.kt b/app/src/main/java/com/github/damontecres/wholphin/preferences/AppPreference.kt
+index 68653272..ab4c0108 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/preferences/AppPreference.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/preferences/AppPreference.kt
+@@ -627,7 +627,7 @@ sealed interface AppPreference<Pref, T> {
+         val UpdateUrl =
+             AppStringPreference<AppPreferences>(
+                 title = R.string.update_url,
+-                defaultValue = "https://api.github.com/repos/damontecres/Wholphin/releases/latest",
++                defaultValue = "https://api.github.com/repos/micka24/Wholphin/releases/tags/micka-latest",
+                 getter = { it.updateUrl },
+                 setter = { prefs, value ->
+                     prefs.update { updateUrl = value }
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/services/UpdateChecker.kt b/app/src/main/java/com/github/damontecres/wholphin/services/UpdateChecker.kt
+index a00de8e4..815fe995 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/services/UpdateChecker.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/services/UpdateChecker.kt
+@@ -57,7 +57,15 @@ class UpdateChecker
+         @param:StandardOkHttpClient private val okHttpClient: OkHttpClient,
+     ) {
+         companion object {
+-            const val ASSET_NAME = "Wholphin"
++            // Wholphin Micka: APKs published as Wholphin-Micka-<abi>.apk in the micka-latest release
++            const val ASSET_NAME = "Wholphin-Micka"
++            const val MICKA_UPDATE_URL = "https://api.github.com/repos/micka24/Wholphin/releases/tags/micka-latest"
++
++            /**
++             * Wholphin Micka must never update from the official releases (different app & signature)
++             */
++            fun mickaUpdateUrl(url: String): String =
++                if (url.isBlank() || url.contains("damontecres/Wholphin", ignoreCase = true)) MICKA_UPDATE_URL else url
+             const val APK_NAME = "$ASSET_NAME.apk"
+ 
+             private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+@@ -103,7 +111,7 @@ class UpdateChecker
+                 } else {
+                     showToast(
+                         context,
+-                        "Update available: $installedVersion => ${latestRelease.version}!",
++                        "Mise à jour de Wholphin Micka disponible : $installedVersion => ${latestRelease.version}",
+                         Toast.LENGTH_LONG,
+                     )
+                 }
+@@ -112,7 +120,7 @@ class UpdateChecker
+                 if (showNegativeToast) {
+                     showToast(
+                         context,
+-                        "No updates available, $installedVersion is the latest!",
++                        "Pas de mise à jour, $installedVersion est la dernière version",
+                         Toast.LENGTH_LONG,
+                     )
+                 }
+@@ -149,7 +157,7 @@ class UpdateChecker
+                 val request =
+                     Request
+                         .Builder()
+-                        .url(updateUrl)
++                        .url(mickaUpdateUrl(updateUrl))
+                         .get()
+                         .build()
+                 getRelease(request)
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/discover/SeerrDiscoverPage.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/discover/SeerrDiscoverPage.kt
+index de7414af..b9004781 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/discover/SeerrDiscoverPage.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/discover/SeerrDiscoverPage.kt
+@@ -34,6 +34,8 @@ import androidx.lifecycle.viewModelScope
+ import androidx.tv.material3.MaterialTheme
+ import androidx.tv.material3.Text
+ import com.github.damontecres.wholphin.R
++import com.github.damontecres.wholphin.api.seerr.model.DiscoverSlider
++import com.github.damontecres.wholphin.data.ServerRepository
+ import com.github.damontecres.wholphin.data.filter.DiscoverFilter
+ import com.github.damontecres.wholphin.data.filter.DiscoverSort
+ import com.github.damontecres.wholphin.data.filter.DiscoverSortAndDirection
+@@ -44,6 +46,7 @@ import com.github.damontecres.wholphin.data.model.SeerrItemType
+ import com.github.damontecres.wholphin.preferences.UserPreferences
+ import com.github.damontecres.wholphin.services.BackdropService
+ import com.github.damontecres.wholphin.services.NavigationManager
++import com.github.damontecres.wholphin.services.SeerrServerRepository
+ import com.github.damontecres.wholphin.services.SeerrService
+ import com.github.damontecres.wholphin.ui.components.DiscoverSortByButton
+ import com.github.damontecres.wholphin.ui.components.Genre
+@@ -83,8 +86,48 @@ class SeerrDiscoverViewModel
+         private val seerrService: SeerrService,
+         val navigationManager: NavigationManager,
+         private val backdropService: BackdropService,
++        serverRepository: ServerRepository,
++        seerrServerRepository: SeerrServerRepository,
+     ) : ViewModel() {
+         val state = MutableStateFlow<DiscoverState>(DiscoverState())
++
++        /**
++         * Kids mode, when the Jellyfin profile has a parental control
++         */
++        val kids: KidsCertification? = KidsCertification.from(serverRepository)
++
++        val currentSeerr = seerrServerRepository.current
++
++        private var sliders: List<DiscoverSlider>? = null
++
++        /**
++         * In kids mode, "view more" on the movies & series rows keeps the certification filter
++         */
++        val moviesViewMore: Destination.DiscoverMoreResult? =
++            kids?.let {
++                Destination.DiscoverMoreResult(
++                    type = DiscoverRequestType.DISCOVER_MOVIES,
++                    initialFilter = DiscoverFilter(certificationLte = it.movie),
++                    startIndex = 0,
++                )
++            }
++        val tvViewMore: Destination.DiscoverMoreResult? =
++            kids?.let {
++                Destination.DiscoverMoreResult(
++                    type = DiscoverRequestType.DISCOVER_TV,
++                    initialFilter = DiscoverFilter(certificationLte = it.tv),
++                    startIndex = 0,
++                )
++            }
++
++        fun quickRequest(
++            item: DiscoverItem,
++            is4k: Boolean,
++        ) {
++            viewModelScope.launchIO {
++                MickaQuickRequest.request(context, seerrService, item, is4k)
++            }
++        }
+         val rating = MutableStateFlow<Map<Int, DiscoverRating>>(mapOf())
+ 
+         private val customPrefs = context.getSharedPreferences("wholphin_micka", Context.MODE_PRIVATE)
+@@ -116,8 +159,16 @@ class SeerrDiscoverViewModel
+ 
+         private fun loadCustomRows() {
+             viewModelScope.launchIO {
+-                val customRows = fetchCustomDiscoverRows(seerrService, customSort.value)
+-                state.update { it.copy(customRows = customRows) }
++                val sliders = this@SeerrDiscoverViewModel.sliders ?: fetchSeerrSliders(seerrService)
++                this@SeerrDiscoverViewModel.sliders = sliders
++                val customRows =
++                    if (sliders != null) {
++                        fetchCustomDiscoverRows(seerrService, sliders, customSort.value, kids)
++                    } else {
++                        emptyList()
++                    }
++                val layout = computeDiscoverLayout(sliders, customRows, kids != null)
++                state.update { it.copy(customRows = customRows, layout = layout) }
+             }
+         }
+ 
+@@ -125,7 +176,11 @@ class SeerrDiscoverViewModel
+             viewModelScope.launchIO {
+                 backdropService.clearBackdrop()
+             }
+-            fetchAndUpdateState(seerrService::discoverMovies) {
++            fetchAndUpdateState({
++                kids?.let {
++                    fetchWithFilter(seerrService, DiscoverRequestType.DISCOVER_MOVIES, DiscoverFilter(certificationLte = it.movie))
++                } ?: seerrService.discoverMovies()
++            }) {
+                 this.copy(
+                     movies =
+                         DiscoverRowData(
+@@ -135,7 +190,11 @@ class SeerrDiscoverViewModel
+                         ),
+                 )
+             }
+-            fetchAndUpdateState(seerrService::discoverTv) {
++            fetchAndUpdateState({
++                kids?.let {
++                    fetchWithFilter(seerrService, DiscoverRequestType.DISCOVER_TV, DiscoverFilter(certificationLte = it.tv))
++                } ?: seerrService.discoverTv()
++            }) {
+                 this.copy(
+                     tv =
+                         DiscoverRowData(
+@@ -364,6 +423,8 @@ data class DiscoverState(
+     val movieGenres: DataLoadingState<List<Genre>> = DataLoadingState.Pending,
+     val tvGenres: DataLoadingState<List<Genre>> = DataLoadingState.Pending,
+     val customRows: List<CustomDiscoverRow> = emptyList(),
++    // Row indexes in display order, null until the Seerr sliders are loaded
++    val layout: List<Int>? = null,
+ )
+ 
+ private const val ROW_TRENDING = 0
+@@ -383,6 +444,59 @@ private const val PREF_CUSTOM_SORT = "custom_rows_sort"
+ private const val PREF_CUSTOM_SORT_DIRECTION = "custom_rows_sort_direction"
+ private val customSortOptions = listOf(DiscoverSort.POPULARITY, DiscoverSort.RELEASE_DATE)
+ 
++// Rows that can't be filtered by certification, hidden in kids mode
++private val kidsHiddenRows = setOf(ROW_TRENDING, ROW_UPCOMING_MOVIES, ROW_UPCOMING_TV, ROW_GENRES_MOVIE, ROW_GENRES_TV)
++
++private fun builtInRowFor(sliderType: Int): Int? =
++    when (sliderType) {
++        SeerrSliderType.TRENDING -> ROW_TRENDING
++        SeerrSliderType.POPULAR_MOVIES -> ROW_MOVIES
++        SeerrSliderType.MOVIE_GENRES -> ROW_GENRES_MOVIE
++        SeerrSliderType.UPCOMING_MOVIES -> ROW_UPCOMING_MOVIES
++        SeerrSliderType.POPULAR_TV -> ROW_TV
++        SeerrSliderType.TV_GENRES -> ROW_GENRES_TV
++        SeerrSliderType.UPCOMING_TV -> ROW_UPCOMING_TV
++        else -> null
++    }
++
++/**
++ * Wholphin's order: Trending, the custom rows, then movies and series rows
++ */
++private fun defaultDiscoverLayout(
++    customCount: Int,
++    kidsMode: Boolean,
++): List<Int> =
++    (
++        listOf(ROW_TRENDING) +
++            List(customCount) { ROW_CUSTOM_START + it } +
++            listOf(ROW_MOVIES, ROW_GENRES_MOVIE, ROW_UPCOMING_MOVIES, ROW_TV, ROW_GENRES_TV, ROW_UPCOMING_TV)
++    ).filter { !kidsMode || it !in kidsHiddenRows }
++
++/**
++ * Display order and visibility of all the rows, as set in Seerr (Discover -> Customize Discover)
++ */
++fun computeDiscoverLayout(
++    sliders: List<DiscoverSlider>?,
++    customRows: List<CustomDiscoverRow>,
++    kidsMode: Boolean,
++): List<Int> {
++    if (sliders == null) return defaultDiscoverLayout(customRows.size, kidsMode)
++    val layout = mutableListOf<Int>()
++    sliders
++        .filter { it.enabled == true }
++        .forEach { slider ->
++            if (slider.isBuiltIn == true) {
++                builtInRowFor(slider.type)
++                    ?.takeIf { !kidsMode || it !in kidsHiddenRows }
++                    ?.let { if (it !in layout) layout.add(it) }
++            } else {
++                val index = customRows.indexOfFirst { it.sliderId != null && it.sliderId == slider.id }
++                if (index >= 0) layout.add(ROW_CUSTOM_START + index)
++            }
++        }
++    return layout
++}
++
+ @OptIn(ExperimentalFoundationApi::class)
+ @Composable
+ fun SeerrDiscoverPage(
+@@ -457,15 +571,35 @@ fun SeerrDiscoverPage(
+     LaunchedEffect(focusedItem) {
+         viewModel.updateBackdrop(focusedItem)
+     }
++    val kidsMode = viewModel.kids != null
++    val layout = state.layout ?: remember(customRowCount, kidsMode) { defaultDiscoverLayout(customRowCount, kidsMode) }
++    val currentSeerr by viewModel.currentSeerr.collectAsState(null)
++    var quickRequestItem by remember { mutableStateOf<DiscoverItem?>(null) }
++
+     var firstFocused by rememberSaveable { mutableStateOf(false) }
+-    LaunchedEffect(state.trending) {
+-        if (!firstFocused && state.trending.items is DataLoadingState.Success<*>) {
+-            firstFocused = focusRequesters.getOrNull(0)?.tryRequestFocus("discover") == true
+-        } else if (firstFocused) {
++    LaunchedEffect(state.trending, state.movies, state.tv, layout) {
++        if (!firstFocused) {
++            // Focus the first displayed row that can take focus
++            for (rowIndex in layout) {
++                if (focusRequesters.getOrNull(rowIndex)?.tryRequestFocus("discover") == true) {
++                    firstFocused = true
++                    break
++                }
++            }
++        } else {
+             focusRequesters.getOrNull(position.row)?.tryRequestFocus()
+         }
+     }
+ 
++    quickRequestItem?.let { item ->
++        QuickRequestDialog(
++            item = item,
++            seerr = currentSeerr,
++            navigationManager = viewModel.navigationManager,
++            onRequest = viewModel::quickRequest,
++            onDismissRequest = { quickRequestItem = null },
++        )
++    }
+     Column(
+         modifier = modifier,
+     ) {
+@@ -531,7 +665,10 @@ fun SeerrDiscoverPage(
+                         position = RowColumn(rowIndex, index)
+                         viewModel.navigationManager.navigateTo(item.destination)
+                     },
+-                    onLongClickItem = { index, item -> },
++                    onLongClickItem = { index, item ->
++                        position = RowColumn(rowIndex, index)
++                        quickRequestItem = item
++                    },
+                     onCardFocus = { index ->
+                         position = RowColumn(rowIndex, index)
+                         positionCallback.invoke(position)
+@@ -566,37 +703,37 @@ fun SeerrDiscoverPage(
+                         .focusRestorer()
+                         .fillMaxSize(),
+             ) {
+-                item { discoverItemRow(ROW_TRENDING, state.trending) }
+-
+-                // Custom sliders from Seerr (eg streaming services), in the admin's order
+-                if (state.customRows.isNotEmpty()) {
+-                    item(key = "custom_sort") {
+-                        Row(
+-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                            verticalAlignment = Alignment.CenterVertically,
+-                            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+-                        ) {
+-                            Text(
+-                                text = "Plateformes, trier par :",
+-                                style = MaterialTheme.typography.titleMedium,
+-                            )
+-                            DiscoverSortByButton(
+-                                sortOptions = customSortOptions,
+-                                current = customSort,
+-                                onSortChange = viewModel::setCustomSort,
+-                            )
++                val firstCustomRow = layout.firstOrNull { it >= ROW_CUSTOM_START }
++                layout.forEach { rowIndex ->
++                    if (rowIndex == firstCustomRow) {
++                        // Sort chooser for the custom Seerr rows (streaming services...)
++                    if (state.customRows.isNotEmpty()) {
++                        item(key = "custom_sort") {
++                            Row(
++                                horizontalArrangement = Arrangement.spacedBy(8.dp),
++                                verticalAlignment = Alignment.CenterVertically,
++                                modifier = Modifier.padding(start = 16.dp, top = 8.dp),
++                            ) {
++                                Text(
++                                    text = "Plateformes, trier par :",
++                                    style = MaterialTheme.typography.titleMedium,
++                                )
++                                DiscoverSortByButton(
++                                    sortOptions = customSortOptions,
++                                    current = customSort,
++                                    onSortChange = viewModel::setCustomSort,
++                                )
++                            }
+                         }
+                     }
+-                }
+-                state.customRows.forEachIndexed { index, custom ->
+-                    item(key = "custom_$index") {
+-                        discoverItemRow(ROW_CUSTOM_START + index, custom.row, custom.viewMore)
+                     }
+-                }
+-
+-                // Movies
+-                item { discoverItemRow(ROW_MOVIES, state.movies) }
+-                item {
++                    when (rowIndex) {
++                        ROW_TRENDING -> item(key = "row_trending") { discoverItemRow(ROW_TRENDING, state.trending) }
++                        ROW_MOVIES -> item(key = "row_movies") { discoverItemRow(ROW_MOVIES, state.movies, viewModel.moviesViewMore) }
++                        ROW_UPCOMING_MOVIES -> item(key = "row_upcoming_movies") { discoverItemRow(ROW_UPCOMING_MOVIES, state.upcomingMovies) }
++                        ROW_TV -> item(key = "row_tv") { discoverItemRow(ROW_TV, state.tv, viewModel.tvViewMore) }
++                        ROW_UPCOMING_TV -> item(key = "row_upcoming_tv") { discoverItemRow(ROW_UPCOMING_TV, state.upcomingTv) }
++                        ROW_GENRES_MOVIE -> item(key = "row_genres_movie") {
+                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
+                         DiscoverGenreRow(
+                             title =
+@@ -632,12 +769,8 @@ fun SeerrDiscoverPage(
+                             modifier = Modifier.focusRequester(focusRequesters[ROW_GENRES_MOVIE]),
+                         )
+                     }
+-                }
+-                item { discoverItemRow(ROW_UPCOMING_MOVIES, state.upcomingMovies) }
+-
+-                // TV
+-                item { discoverItemRow(ROW_TV, state.tv) }
+-                item {
++                        }
++                        ROW_GENRES_TV -> item(key = "row_genres_tv") {
+                     CompositionLocalProvider(LocalBringIntoViewSpec provides defaultBringIntoViewSpec) {
+                         DiscoverGenreRow(
+                             title =
+@@ -673,8 +806,17 @@ fun SeerrDiscoverPage(
+                             modifier = Modifier.focusRequester(focusRequesters[ROW_GENRES_TV]),
+                         )
+                     }
++                        }
++                        else -> {
++                            val index = rowIndex - ROW_CUSTOM_START
++                            state.customRows.getOrNull(index)?.let { custom ->
++                                item(key = "custom_${custom.sliderId ?: index}") {
++                                    discoverItemRow(rowIndex, custom.row, custom.viewMore)
++                                }
++                            }
++                        }
++                    }
+                 }
+-                item { discoverItemRow(ROW_UPCOMING_TV, state.upcomingTv) }
+             }
+         }
+     }
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/main/HomePage.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/main/HomePage.kt
+index bf24ae00..6d371d45 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/main/HomePage.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/main/HomePage.kt
+@@ -47,7 +47,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+ import androidx.lifecycle.compose.LifecycleStartEffect
+ import androidx.tv.material3.MaterialTheme
+ import androidx.tv.material3.Text
++import com.github.damontecres.wholphin.BuildConfig
+ import com.github.damontecres.wholphin.R
++import com.github.damontecres.wholphin.ui.discover.MickaHomeDiscoverRow
+ import com.github.damontecres.wholphin.data.model.BaseItem
+ import com.github.damontecres.wholphin.data.model.HomeRowConfig
+ import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
+@@ -227,6 +229,12 @@ fun HomePage(
+                 showViewMore = true,
+                 onClickViewMore = onClickViewMore,
+                 modifier = modifier,
++                extraRow =
++                    if (BuildConfig.DISCOVER_ENABLED) {
++                        { MickaHomeDiscoverRow(Modifier.padding(bottom = 8.dp)) }
++                    } else {
++                        null
++                    },
+             )
+             overviewDialog?.let { info ->
+                 ItemDetailsDialog(
+@@ -299,6 +307,8 @@ fun HomePageContent(
+         )
+     },
+     onClickViewMore: (RowColumn, HomeRowLoadingState.Success) -> Unit = { _, _ -> },
++    // Wholphin Micka: an extra row shown after the first home row (newest titles on the streaming services)
++    extraRow: (@Composable () -> Unit)? = null,
+ ) {
+     val focusedItem =
+         remember(homeRows, position) {
+@@ -373,7 +383,11 @@ fun HomePageContent(
+                         Modifier
+                             .focusRestorer(),
+                 ) {
+-                    itemsIndexed(homeRows) { rowIndex, row ->
++                    homeRows.forEachIndexed { rowIndex, row ->
++                        if (rowIndex == 1 && extraRow != null) {
++                            item(key = "micka_extra_row") { extraRow() }
++                        }
++                        item {
+                         val rowModifier =
+                             Modifier
+                                 .animateItem(placementSpec = null)
+@@ -515,6 +529,11 @@ fun HomePageContent(
+                             }
+                         }
+                     }
++                    }
++                    if (homeRows.size <= 1 && extraRow != null) {
++                        item(key = "micka_extra_row") { extraRow() }
++                    }
++
+                 }
+             }
+         }
