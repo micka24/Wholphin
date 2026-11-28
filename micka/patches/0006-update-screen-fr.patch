@@ -1,0 +1,112 @@
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/preferences/PreferencesContent.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/preferences/PreferencesContent.kt
+index e30484a4..6599a5bc 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/preferences/PreferencesContent.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/preferences/PreferencesContent.kt
+@@ -71,6 +71,7 @@ import com.github.damontecres.wholphin.ui.components.ConfirmDialog
+ import com.github.damontecres.wholphin.ui.components.ErrorMessage
+ import com.github.damontecres.wholphin.ui.components.LoadingPage
+ import com.github.damontecres.wholphin.ui.components.ScrollableDialog
++import com.github.damontecres.wholphin.ui.discover.mickaName
+ import com.github.damontecres.wholphin.ui.ifElse
+ import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
+ import com.github.damontecres.wholphin.ui.nav.Destination
+@@ -267,7 +268,7 @@ fun PreferencesContent(
+                                 if (movementSounds) playOnClickSound(context)
+                                 viewModel.navigationManager.navigateTo(Destination.UpdateApp)
+                             },
+-                            summary = release?.version?.toString(),
++                            summary = release?.version?.let { "Version ${it.mickaName()}" },
+                             interactionSource = interactionSource,
+                             modifier =
+                                 Modifier
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/setup/InstallUpdatePage.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/setup/InstallUpdatePage.kt
+index a3bd52e4..2acf2050 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/setup/InstallUpdatePage.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/setup/InstallUpdatePage.kt
+@@ -57,6 +57,7 @@ import com.github.damontecres.wholphin.ui.components.ErrorMessage
+ import com.github.damontecres.wholphin.ui.components.LoadingPage
+ import com.github.damontecres.wholphin.ui.components.TextButton
+ import com.github.damontecres.wholphin.ui.dimAndBlur
++import com.github.damontecres.wholphin.ui.discover.MickaVersionChange
+ import com.github.damontecres.wholphin.ui.formatBytes
+ import com.github.damontecres.wholphin.ui.launchIO
+ import com.github.damontecres.wholphin.ui.theme.WholphinTheme
+@@ -284,6 +285,13 @@ fun InstallUpdatePageContent(
+                         return@onKeyEvent false
+                     },
+         ) {
++            item {
++                Text(
++                    text = stringResource(R.string.micka_whats_new),
++                    style = MaterialTheme.typography.titleLarge,
++                    color = MaterialTheme.colorScheme.primary,
++                )
++            }
+             item {
+                 ReleaseNotes(release)
+             }
+@@ -302,20 +310,19 @@ fun InstallUpdatePageContent(
+         ) {
+             Text(
+                 text = stringResource(R.string.update_available),
+-                style = MaterialTheme.typography.displaySmall,
++                style = MaterialTheme.typography.headlineMedium,
+                 color = MaterialTheme.colorScheme.onSurface,
+             )
+-            Text(
+-                text = "$currentVersion => " + release.version.toString(),
+-                style = MaterialTheme.typography.titleLarge,
+-                color = MaterialTheme.colorScheme.onSurface,
++            MickaVersionChange(
++                current = currentVersion,
++                next = release.version,
+             )
+             TextButton(
+                 stringRes = R.string.download_and_update,
+                 onClick = onInstallRelease,
+             )
+             TextButton(
+-                stringRes = R.string.cancel,
++                stringRes = R.string.micka_later,
+                 onClick = onCancel,
+             )
+         }
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+index d3e77084..b17a2e75 100644
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -292,9 +292,9 @@
+         <item quantity="many">Vidéos à thème</item>
+         <item quantity="other">Vidéos à thème</item>
+     </plurals>
+-    <string name="combine_continue_next"><![CDATA[Combiner Continuer à regarder &amp; À suivre]]></string>
+-    <string name="download_and_update"><![CDATA[Télécharger &amp; Mettre à jour]]></string>
+-    <string name="search_and_download"><![CDATA[Rechercher &amp; Télécharger]]></string>
++    <string name="combine_continue_next">Combiner « Continuer à regarder » et « À suivre »</string>
++    <string name="download_and_update">Télécharger et installer</string>
++    <string name="search_and_download">Rechercher et télécharger</string>
+     <string name="tv_dvr_schedule">Calendrier du DVR</string>
+     <string name="aired_episode_order">Trié par date de diffusion</string>
+     <string name="one_click_pause_summary_on">Appuyez au centre de la croix directionnelle pour mettre en pause/reprendre</string>
+@@ -782,4 +782,8 @@
+     <string name="artist_source">Source de l\'artiste</string>
+     <string name="managed_by_server">Géré par le serveur</string>
+     <string name="error">Erreur</string>
++    <string name="micka_later">Plus tard</string>
++    <string name="micka_whats_new">Nouveautés</string>
++    <string name="micka_installed_version">Version installée</string>
++    <string name="micka_new_version">Nouvelle version</string>
+ </resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index fc09a4f9..fc077d68 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -986,4 +986,8 @@
+     <string name="home_settings_source_web">User web client</string>
+     <string name="managed_by_server">Managed by server</string>
+     <string name="error">Error</string>
++    <string name="micka_later">Later</string>
++    <string name="micka_whats_new">New in this version</string>
++    <string name="micka_installed_version">Installed</string>
++    <string name="micka_new_version">New version</string>
+ </resources>

@@ -186,6 +186,12 @@ jobs:
           BUILD_ID: ${{ steps.upstream.outputs.build_id }}
         run: |
           gh release delete micka-latest --cleanup-tag -y || true
+          # Shown in the app's update screen ("Nouveautés")
+          : > notes.txt
+          if [[ -f micka/micka/NOUVEAUTES.md ]]; then
+            cat micka/micka/NOUVEAUTES.md >> notes.txt
+            printf '\n---\n\n' >> notes.txt
+          fi
           printf '%s\n' \
             "Wholphin Micka = Wholphin $TAG + les rangées perso de Seerr (plateformes de streaming, etc.) sur la page Découvrir." \
             "" \
@@ -194,7 +200,7 @@ jobs:
             "- Extensions de lecture incluses : $EXTENSIONS" \
             "- Signature : $SIGNING_MODE" \
             "" \
-            "Build : $BUILD_ID" > notes.txt
+            "Build : $BUILD_ID" >> notes.txt
           # The release name must be exactly the version: the in-app updater parses it
           gh release create micka-latest --prerelease --latest=false \
             --title "$VERSION_NAME" --target "${{ github.sha }}" -F notes.txt out/*.apk
