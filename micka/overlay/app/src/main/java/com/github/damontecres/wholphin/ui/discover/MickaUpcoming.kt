@@ -198,6 +198,76 @@ private fun tvReleaseCaption(tv: TvDetails): String? {
         ?.let { (season, date) -> "Saison ${season.seasonNumber} le ${formatRelease(date)}" }
 }
 
+private fun longRelease(date: LocalDate): String =
+    date.format(
+        DateTimeFormatter.ofPattern(if (date.year == LocalDate.now().year) "d MMMM" else "d MMMM yyyy", Locale.FRENCH),
+    )
+
+/**
+ * ISO date from TMDB to eg "27 nov. 2026"
+ */
+fun mickaDate(value: String): String = parseDate(value)?.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH)) ?: value
+
+/**
+ * Release line on a movie page, French dates first, eg
+ * "Au cinéma depuis le 27 novembre · VOD vers mars 2027"
+ */
+fun movieReleaseInfo(movie: MovieDetails): String? {
+    val today = LocalDate.now()
+    val recent = today.minusMonths(6)
+    val frCinema = movie.tmdbReleaseDates("FR", 3, 2).firstOrNull()
+    val frDigital = movie.tmdbReleaseDates("FR", 4).firstOrNull()
+    val usDigital = movie.tmdbReleaseDates("US", 4).firstOrNull()
+    val parts = mutableListOf<String>()
+    if (frCinema != null && frCinema.isAfter(recent)) {
+        parts += if (frCinema.isAfter(today)) "Au cinéma le ${longRelease(frCinema)}" else "Au cinéma depuis le ${longRelease(frCinema)}"
+    }
+    when {
+        frDigital != null -> {
+            if (frDigital.isAfter(today)) {
+                parts += "En VOD le ${longRelease(frDigital)}"
+            } else if (frDigital.isAfter(recent)) {
+                parts += "En VOD depuis le ${longRelease(frDigital)}"
+            }
+        }
+
+        frCinema != null -> {
+            val estimate = frCinema.plusMonths(FR_VOD_DELAY_MONTHS)
+            if (estimate.isAfter(today)) {
+                parts += "VOD vers ${estimate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH))} (estimation)"
+            }
+        }
+
+        usDigital != null && usDigital.isAfter(today) -> {
+            parts += "VOD aux USA le ${longRelease(usDigital)}"
+        }
+    }
+    if (parts.isEmpty() && frCinema == null) {
+        parseDate(movie.releaseDate)?.takeIf { it.isAfter(today) }?.let { parts += "Au cinéma le ${longRelease(it)}" }
+    }
+    return parts.joinToString(" · ").ifEmpty { null }
+}
+
+/**
+ * Release line on a series page, eg "Sortie le 25 déc."
+ */
+fun tvReleaseInfo(tv: TvDetails): String? = tvReleaseCaption(tv)
+
+@Composable
+fun MickaReleaseInfo(
+    text: String?,
+    modifier: Modifier = Modifier,
+) {
+    text?.let {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = modifier,
+        )
+    }
+}
+
 private fun requestCaption(
     request: MediaRequest,
     item: DiscoverItem,

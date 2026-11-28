@@ -1,0 +1,64 @@
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverMovieDetailsHeader.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverMovieDetailsHeader.kt
+index 1c0915ec..4da4383f 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverMovieDetailsHeader.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverMovieDetailsHeader.kt
+@@ -29,6 +29,9 @@ import com.github.damontecres.wholphin.ui.components.HeaderUtils
+ import com.github.damontecres.wholphin.ui.components.OverviewText
+ import com.github.damontecres.wholphin.ui.components.QuickDetailsText
+ import com.github.damontecres.wholphin.ui.components.TitleOrLogo
++import com.github.damontecres.wholphin.ui.discover.MickaReleaseInfo
++import com.github.damontecres.wholphin.ui.discover.mickaDate
++import com.github.damontecres.wholphin.ui.discover.movieReleaseInfo
+ import com.github.damontecres.wholphin.ui.formatDuration
+ import com.github.damontecres.wholphin.ui.isNotNullOrBlank
+ import com.github.damontecres.wholphin.ui.letNotEmpty
+@@ -81,7 +84,7 @@ fun DiscoverMovieDetailsHeader(
+             val details =
+                 remember(movie, rating, resources) {
+                     buildList {
+-                        movie.releaseDate?.let(::add)
++                        movie.releaseDate?.let { add(mickaDate(it)) }
+                         movie.runtime
+                             ?.toDouble()
+                             ?.minutes
+@@ -114,6 +117,8 @@ fun DiscoverMovieDetailsHeader(
+                 }
+ 
+             QuickDetailsText(details, Modifier.padding(start = HeaderUtils.startPadding))
++            val releaseInfo = remember(movie) { movieReleaseInfo(movie) }
++            MickaReleaseInfo(releaseInfo, Modifier.padding(start = HeaderUtils.startPadding))
+             movie.genres?.mapNotNull { it.name }?.letNotEmpty {
+                 GenreText(it, Modifier.padding(start = HeaderUtils.startPadding))
+             }
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverSeriesDetails.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverSeriesDetails.kt
+index afafbd2f..113e062b 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverSeriesDetails.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/detail/discover/DiscoverSeriesDetails.kt
+@@ -58,6 +58,9 @@ import com.github.damontecres.wholphin.ui.components.QuickDetailsText
+ import com.github.damontecres.wholphin.ui.components.TitleOrLogo
+ import com.github.damontecres.wholphin.ui.data.ItemDetailsDialog
+ import com.github.damontecres.wholphin.ui.data.ItemDetailsDialogInfo
++import com.github.damontecres.wholphin.ui.discover.MickaReleaseInfo
++import com.github.damontecres.wholphin.ui.discover.mickaDate
++import com.github.damontecres.wholphin.ui.discover.tvReleaseInfo
+ import com.github.damontecres.wholphin.ui.formatDuration
+ import com.github.damontecres.wholphin.ui.letNotEmpty
+ import com.github.damontecres.wholphin.ui.listToDotString
+@@ -456,7 +459,7 @@ fun DiscoverSeriesDetailsHeader(
+             val details =
+                 remember(series, rating, resources) {
+                     buildList {
+-                        series.firstAirDate?.let(::add)
++                        series.firstAirDate?.let { add(mickaDate(it)) }
+                         series.episodeRunTime
+                             ?.average()
+                             ?.takeIf { !it.isNaN() && it > 0 }
+@@ -474,6 +477,8 @@ fun DiscoverSeriesDetailsHeader(
+                 }
+ 
+             QuickDetailsText(details, Modifier.padding(start = HeaderUtils.startPadding))
++            val releaseInfo = remember(series) { tvReleaseInfo(series) }
++            MickaReleaseInfo(releaseInfo, Modifier.padding(start = HeaderUtils.startPadding))
+             series.genres?.mapNotNull { it.name }?.letNotEmpty {
+                 GenreText(it, Modifier.padding(start = HeaderUtils.startPadding, bottom = 4.dp))
+             }
