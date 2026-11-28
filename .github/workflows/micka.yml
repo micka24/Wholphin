@@ -78,7 +78,16 @@ jobs:
             echo "Applying $p"
             git apply --recount --ignore-whitespace "$p" || git apply --3way "$p"
           done
+          # Whole files (new or fully rewritten) are kept in micka/overlay
+          if [[ -d ../micka/micka/overlay ]]; then
+            cp -rv ../micka/micka/overlay/. .
+          fi
           git status --short
+          # Version for the in-app updater: <official version>-<run number>-g<sha>
+          VERSION_NAME=$(git describe --tags --long --match 'v*' | sed -E "s/-[0-9]+-g/-${GITHUB_RUN_NUMBER}-g/")
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "MICKA_BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "Version: $VERSION_NAME"
 
       - name: Setup
         if: steps.upstream.outputs.skip == 'false'
@@ -131,12 +140,12 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_WholphinExtensionsUsername: "${{ github.actor }}"
           ORG_GRADLE_PROJECT_WholphinExtensionsPassword: "${{ secrets.GITHUB_TOKEN }}"
-        run: ./gradlew assembleAppstoreRelease
+        run: ./gradlew assembleDefaultRelease
 
       - name: Build without playback extensions
         if: steps.upstream.outputs.skip == 'false' && steps.with_ext.outcome == 'failure'
         working-directory: src
-        run: ./gradlew clean assembleAppstoreRelease
+        run: ./gradlew clean assembleDefaultRelease
 
       - name: Collect and verify APKs
         if: steps.upstream.outputs.skip == 'false'
@@ -176,11 +185,12 @@ jobs:
           printf '%s\n' \
             "Wholphin Micka = Wholphin $TAG + les rangées perso de Seerr (plateformes de streaming, etc.) sur la page Découvrir." \
             "" \
-            "Sur la box : installer **Wholphin-Micka-universal.apk**." \
+            "Sur la box : installer **Wholphin-Micka-armeabi-v7a.apk** (ou universal). Ensuite, les mises à jour se font depuis l'appli." \
             "" \
             "- Extensions de lecture incluses : $EXTENSIONS" \
             "- Signature : $SIGNING_MODE" \
             "" \
             "Build : $BUILD_ID" > notes.txt
+          # The release name must be exactly the version: the in-app updater parses it
           gh release create micka-latest --prerelease --latest=false \
-            --title "Wholphin Micka ($TAG)" --target "${{ github.sha }}" -F notes.txt out/*.apk
+            --title "$VERSION_NAME" --target "${{ github.sha }}" -F notes.txt out/*.apk
