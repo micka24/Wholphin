@@ -1,0 +1,31 @@
+diff --git a/app/src/main/java/com/github/damontecres/wholphin/ui/discover/DiscoverRequestGrid.kt b/app/src/main/java/com/github/damontecres/wholphin/ui/discover/DiscoverRequestGrid.kt
+index 9bc8d363..8c8ce85e 100644
+--- a/app/src/main/java/com/github/damontecres/wholphin/ui/discover/DiscoverRequestGrid.kt
++++ b/app/src/main/java/com/github/damontecres/wholphin/ui/discover/DiscoverRequestGrid.kt
+@@ -259,6 +259,8 @@ fun DiscoverRequestGrid(
+         ),
+ ) {
+     val state by viewModel.state.collectAsState()
++    // Wholphin Micka: long press menu (request / open)
++    var quickRequestItem by remember { mutableStateOf<DiscoverItem?>(null) }
+ 
+     var showHeader by rememberSaveable { mutableStateOf(state.startIndex < 6) }
+     Column(
+@@ -301,7 +303,7 @@ fun DiscoverRequestGrid(
+                     onClickItem = { index, item ->
+                         viewModel.navigationManager.navigateTo(item.destination)
+                     },
+-                    onLongClickItem = { index, item -> },
++                    onLongClickItem = { _, item -> quickRequestItem = item },
+                     onClickPlay = { _, _ -> },
+                     letterPosition = { 0 },
+                     gridFocusRequester = gridFocusRequester,
+@@ -326,4 +328,8 @@ fun DiscoverRequestGrid(
+             }
+         }
+     }
++    MickaQuickRequestHost(
++        item = quickRequestItem,
++        onDismissRequest = { quickRequestItem = null },
++    )
+ }

@@ -2,6 +2,11 @@ package com.github.damontecres.wholphin.ui.discover
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.api.seerr.model.RequestPostRequest
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -10,11 +15,16 @@ import com.github.damontecres.wholphin.data.model.SeerrAvailability
 import com.github.damontecres.wholphin.data.model.SeerrItemType
 import com.github.damontecres.wholphin.services.CurrentSeerr
 import com.github.damontecres.wholphin.services.NavigationManager
+import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.SeerrService
 import com.github.damontecres.wholphin.ui.components.DialogItem
 import com.github.damontecres.wholphin.ui.components.DialogPopup
+import com.github.damontecres.wholphin.ui.launchIO
 import com.github.damontecres.wholphin.ui.showToast
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import timber.log.Timber
+import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -159,4 +169,46 @@ fun QuickRequestDialog(
         dismissOnClick = true,
         waitToLoad = true,
     )
+}
+
+/**
+ * Long press menu for any screen showing Discover cards, without changing that screen's view model
+ */
+@HiltViewModel
+class MickaQuickRequestViewModel
+    @Inject
+    constructor(
+        @param:ApplicationContext private val context: Context,
+        private val seerrService: SeerrService,
+        val navigationManager: NavigationManager,
+        seerrServerRepository: SeerrServerRepository,
+    ) : ViewModel() {
+        val currentSeerr = seerrServerRepository.current
+
+        fun request(
+            item: DiscoverItem,
+            is4k: Boolean,
+        ) {
+            viewModelScope.launchIO {
+                MickaQuickRequest.request(context, seerrService, item, is4k)
+            }
+        }
+    }
+
+@Composable
+fun MickaQuickRequestHost(
+    item: DiscoverItem?,
+    onDismissRequest: () -> Unit,
+    viewModel: MickaQuickRequestViewModel = hiltViewModel(),
+) {
+    val seerr by viewModel.currentSeerr.collectAsState(null)
+    item?.let {
+        QuickRequestDialog(
+            item = it,
+            seerr = seerr,
+            navigationManager = viewModel.navigationManager,
+            onRequest = viewModel::request,
+            onDismissRequest = onDismissRequest,
+        )
+    }
 }
