@@ -14,6 +14,7 @@ import com.github.damontecres.wholphin.api.seerr.model.DownloadingItem
 import com.github.damontecres.wholphin.api.seerr.model.Episode
 import com.github.damontecres.wholphin.api.seerr.model.MediaRequest
 import com.github.damontecres.wholphin.api.seerr.model.MovieDetails
+import com.github.damontecres.wholphin.api.seerr.model.TvDetails
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.DiscoverItem
 import com.github.damontecres.wholphin.data.model.RequestStatus
@@ -174,10 +175,34 @@ private fun movieReleaseCaption(movie: MovieDetails): String? {
     }
 }
 
+/**
+ * When a requested series (or its next season) starts airing
+ */
+private fun tvReleaseCaption(tv: TvDetails): String? {
+    val today = LocalDate.now()
+    val firstAir = parseDate(tv.firstAirDate)
+    if (firstAir != null && firstAir.isAfter(today)) return "Sortie le ${formatRelease(firstAir)}"
+    val next = tv.nextEpisodeToAir
+    val nextDate = parseDate(next?.airDate)
+    if (next != null && nextDate != null && !nextDate.isBefore(today)) {
+        return if ((next.episodeNumber ?: 0) <= 1) {
+            "Saison ${next.seasonNumber ?: 1} le ${formatRelease(nextDate)}"
+        } else {
+            "${next.code()} le ${formatRelease(nextDate)}"
+        }
+    }
+    return tv.seasons
+        ?.filter { (it.seasonNumber ?: 0) > 0 }
+        ?.mapNotNull { season -> parseDate(season.airDate)?.takeIf { it.isAfter(today) }?.let { season to it } }
+        ?.minByOrNull { it.second }
+        ?.let { (season, date) -> "Saison ${season.seasonNumber} le ${formatRelease(date)}" }
+}
+
 private fun requestCaption(
     request: MediaRequest,
     item: DiscoverItem,
     movie: MovieDetails? = null,
+    tv: TvDetails? = null,
 ): String {
     val downloads = request.media?.downloadStatus.orEmpty()
     if (downloads.isNotEmpty()) return downloadCaption(downloads)
@@ -193,6 +218,7 @@ private fun requestCaption(
         else -> {
             val release = item.releaseDate
             movie?.let { movieReleaseCaption(it) }
+                ?: tv?.let { tvReleaseCaption(it) }
                 ?: if (item.type == SeerrItemType.MOVIE && movie == null && release != null && release.isAfter(LocalDate.now())) {
                     "Sortie le ${formatRelease(release)}"
                 } else {
@@ -242,8 +268,9 @@ suspend fun fetchInProgressRequests(seerrService: SeerrService): List<DiscoverIt
                                     }
 
                                     SeerrItemType.TV -> {
-                                        val item = seerrService.createDiscoverItem(seerrService.api.tvApi.tvTvIdGet(tvId = tmdbId))
-                                        item.copy(cardCaption = requestCaption(request, item)) to request
+                                        val tv = seerrService.api.tvApi.tvTvIdGet(tvId = tmdbId)
+                                        val item = seerrService.createDiscoverItem(tv)
+                                        item.copy(cardCaption = requestCaption(request, item, tv = tv)) to request
                                     }
 
                                     else -> {

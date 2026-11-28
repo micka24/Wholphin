@@ -1,3 +1,3 @@
-- **Mes demandes en cours** : la date de sortie en VOD s'affiche maintenant sous les films. C'est la date française quand elle est connue, sinon une estimation (sortie au cinéma + 4 mois).
+- **Mes demandes en cours** : les séries pas encore sorties affichent leur date de sortie (ou celle de la prochaine saison).
+- Les films affichent leur date de sortie en VOD : la date française quand elle est connue, sinon une estimation (sortie au cinéma + 4 mois).
 - **Écran de mise à jour** remis au propre : textes en français corrigés, versions plus lisibles.
-- Appui long dans les grilles « Voir plus » pour demander un film ou une série directement.
